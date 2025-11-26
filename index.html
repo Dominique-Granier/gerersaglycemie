@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <title>Je gère ma glycémie avec mon capteur</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <style>
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      background: #f5f5f5;
+      display: flex;
+      min-height: 100vh;
+      height: auto;
+      overflow-y: auto;
+    }
+
+    /* ÉCRAN D’INTRO PLEIN ÉCRAN VISUEL (VIDÉO) */
+    #intro-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      background: white;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    #intro-screen video {
+      max-width: 100%;
+      max-height: 100%;
+      width: auto;
+      height: auto;
+      object-fit: contain;
+    }
+
+    #start-btn {
+      position: absolute;
+      top: 5%;
+      right: 5%;
+      padding: 14px 22px;
+      font-size: 1.2rem;
+      border: none;
+      border-radius: 8px;
+      background: rgba(0,0,0,0.6);
+      color: white;
+      cursor: pointer;
+      backdrop-filter: blur(4px);
+    }
+
+    /* INTRO CAPTEUR (message au-dessus du plateau, après la vidéo) */
+    #intro-capteur {
+      position: fixed;
+      inset: 0;
+      background: rgba(255,255,255,0.96);
+      display: none;              /* caché au chargement, montré après la vidéo */
+      justify-content: center;
+      align-items: center;
+      z-index: 9998;
+      padding: 20px;
+    }
+
+    #intro-box {
+      background: #ffffff;
+      border: 2px solid #ddd;
+      border-radius: 16px;
+      padding: 24px;
+      max-width: 480px;
+      text-align: center;
+      font-family: system-ui, sans-serif;
+      box-shadow: 0 5px 25px rgba(0,0,0,0.15);
+    }
+
+    #intro-box h1 {
+      margin-top: 4px;
+      font-size: 1.4rem;
+    }
+
+    #intro-box h2 {
+      margin: 0;
+      font-size: 1.1rem;
+      color: #666;
+    }
+
+    #intro-box p {
+      font-size: 1rem;
+      color: #444;
+    }
+
+    #intro-box ul {
+      text-align: left;
+      font-size: 0.95rem;
+      color: #333;
+      padding-left: 20px;
+    }
+
+    #intro-start-btn {
+      margin-top: 15px;
+      padding: 12px 20px;
+      font-size: 1.1rem;
+      background: #0070ff;
+      color: white;
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+
+    #intro-start-btn:hover {
+      background: #0059cc;
+    }
+
+    /* Colonne gauche : plateau */
+    #board-wrapper {
+      flex: 0 0 60%;
+      max-width: 60%;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      position: relative;
+      overflow: hidden;
+    }
+
+    #board {
+      position: relative;
+      width: 700px;
+      max-width: 95%;
+      border: 1px solid #ccc;
+      background: #fff;
+      overflow: hidden;
+    }
+
+    #board img#plateau {
+      width: 100%;
+      display: block;
+    }
+
+    /* Vignettes situations = zones de dépôt */
+    .drop-zone {
+      position: absolute;
+      border: 2px dashed rgba(0,0,0,0.15);
+      border-radius: 10px;
+      box-sizing: border-box;
+      pointer-events: auto;
+      overflow: hidden;
+      background: rgba(255,255,255,0.9);
+    }
+
+    .drop-zone img.situation-img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+
+    .drop-zone.highlight {
+      border-color: #0070ff;
+      box-shadow: 0 0 6px rgba(0,112,255,0.7);
+    }
+
+    /* Colonne droite : jetons + commentaires */
+    #side-panel {
+      flex: 0 0 40%;
+      max-width: 40%;
+      display: flex;
+      flex-direction: column;
+      padding: 12px;
+      gap: 12px;
+      box-sizing: border-box;
+      overflow-y: auto;
+    }
+
+    #tokens {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .token {
+      width: 70px;
+      height: 70px;
+      cursor: grab;
+      user-select: none;
+      touch-action: manipulation;
+      transition: box-shadow 0.15s ease, transform 0.15s ease;
+    }
+
+    .token img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+
+    .token.dragging {
+      opacity: 0.7;
+      transform: scale(1.05);
+    }
+
+    .token.selected {
+      box-shadow: 0 0 0 3px #0070ff;
+      border-radius: 12px;
+    }
+
+    #message {
+      flex: 1;
+      background: #fff;
+      border-radius: 8px;
+      padding: 12px 14px;
+      border: 2px solid #ccc;
+      overflow-y: auto;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    #message h2 {
+      margin: 0 0 6px;
+      font-size: 1.1rem;
+    }
+
+    #message p {
+      margin: 0 0 4px;
+      font-size: 0.95rem;
+    }
+
+    .hint {
+      font-size: 0.8rem;
+      color: #666;
+      margin-top: 6px;
+    }
+
+    #message.msg-good {
+      border-color: #2ecc71;
+      box-shadow: 0 0 0 2px rgba(46,204,113,0.3);
+    }
+    #message.msg-ok {
+      border-color: #f39c12;
+      box-shadow: 0 0 0 2px rgba(243,156,18,0.3);
+    }
+    #message.msg-bad {
+      border-color: #e74c3c;
+      box-shadow: 0 0 0 2px rgba(231,76,60,0.3);
+    }
+
+    /* Position absolue des jetons sur le board quand déposés */
+    .token.on-board {
+      position: absolute;
+      z-index: 10;
+    }
+
+    /* Responsive : empilement sur petit écran */
+    @media (max-width: 900px) {
+      body {
+        flex-direction: column;
+        height: auto;
+      }
+
+      #board-wrapper,
+      #side-panel {
+        flex: 0 0 auto;
+        max-width: 100%;
+        width: 100%;
+        height: auto;
+      }
+
+      #side-panel {
+        order: 2;
+      }
+
+      #board-wrapper {
+        order: 1;
+      }
+
+      #tokens {
+        justify-content: center;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ÉCRAN D'INTRODUCTION AVEC VIDÉO LOCALE PLEIN ÉCRAN -->
+  <div id="intro-screen">
+    <video id="intro-video" autoplay muted playsinline>
+      <source src="intro_capteur.mp4" type="video/mp4" />
+      Votre navigateur ne supporte pas la vidéo HTML5.
+    </video>
+
+    <button id="start-btn">Lancer l’activité</button>
+  </div>
+
+  <!-- MESSAGE D’INTRO CAPTEUR (après la vidéo, avant le plateau) -->
+  <div id="intro-capteur">
+    <div id="intro-box">
+      <h2>Bienvenue dans l’activité</h2>
+      <h1>Je gère ma glycémie avec mon capteur</h1>
+
+      <p>
+        Dans ce jeu, tu vas apprendre à reconnaître différentes situations
+        (hypo, hyper, effort, repas…) et à choisir la bonne action grâce à ton capteur.
+      </p>
+
+      <ul>
+        <li>Observe la vignette : valeur, flèche, couleur.</li>
+        <li>Choisis le jeton d’action adapté : sucre rapide, collation, insuline, marche…</li>
+        <li>Dépose les jetons sur les bonnes situations pour en discuter avec ton soignant.</li>
+      </ul>
+
+      <button id="intro-start-btn">Commencer</button>
+    </div>
+  </div>
+
+  <!-- Plateau avec l’image IA + situations capteur -->
+  <div id="board-wrapper">
+    <div id="board">
+      <!-- Ton image IA -->
+      <img id="plateau" src="plateau_capteur.png" alt="Je gère ma glycémie avec mon capteur" />
+
+      <!-- Positions approximatives, à affiner selon ton image -->
+
+      <!-- A : Hypo en baisse -->
+      <div class="drop-zone" id="zone-A"
+           data-name="Hypoglycémie en baisse"
+           data-situation="A"
+           style="left: 5%; top: 20%; width: 30%; height: 18%;"
+           data-targetx="20" data-targety="18">
+        <img src="situation_A.png" alt="Situation A" class="situation-img" />
+      </div>
+
+      <!-- B : Hyper modérée après repas -->
+      <div class="drop-zone" id="zone-B"
+           data-name="Après le repas : glycémie qui monte"
+           data-situation="B"
+           style="right: 5%; top: 20%; width: 30%; height: 18%;"
+           data-targetx="80" data-targety="18">
+        <img src="situation_B.png" alt="Situation B" class="situation-img" />
+      </div>
+
+      <!-- C : Zone cible stable -->
+      <div class="drop-zone" id="zone-C"
+           data-name="Glycémie dans la cible"
+           data-situation="C"
+           style="left: 5%; top: 50%; width: 30%; height: 18%;"
+           data-targetx="20" data-targety="50">
+        <img src="situation_C.png" alt="Situation C" class="situation-img" />
+      </div>
+
+      <!-- D : Hyper élevée stable -->
+      <div class="drop-zone" id="zone-D"
+           data-name="Glycémie très haute, stable"
+           data-situation="D"
+           style="right: 5%; top: 50%; width: 30%; height: 18%;"
+           data-targetx="80" data-targety="50">
+        <img src="situation_D.png" alt="Situation D" class="situation-img" />
+      </div>
+
+      <!-- E : Hyper modérée au repos -->
+      <div class="drop-zone" id="zone-E"
+           data-name="Glycémie un peu haute au repos"
+           data-situation="E"
+           style="left: 5%; bottom: 2%; width: 30%; height: 18%;"
+           data-targetx="20" data-targety="82">
+        <img src="situation_E.png" alt="Situation E" class="situation-img" />
+      </div>
+
+      <!-- F : Baisse avant sport -->
+      <div class="drop-zone" id="zone-F"
+           data-name="Avant le sport, glycémie en baisse"
+           data-situation="F"
+           style="right: 5%; bottom: 2%; width: 30%; height: 18%;"
+           data-targetx="80" data-targety="82">
+        <img src="situation_F.png" alt="Situation F" class="situation-img" />
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Panneau droit : jetons et commentaires -->
+  <div id="side-panel">
+    <div id="tokens">
+      <div id="token-sucre" class="token" draggable="true" data-token="sucre">
+        <img src="jeton_sucre.png" alt="Sucre rapide">
+      </div>
+      <div id="token-collation" class="token" draggable="true" data-token="collation">
+        <img src="jeton_feculents.png" alt="Collation féculents">
+      </div>
+      <div id="token-insuline" class="token" draggable="true" data-token="insuline">
+        <img src="jeton_insuline.png" alt="Stylo d’insuline">
+      </div>
+      <div id="token-marche" class="token" draggable="true" data-token="marche">
+        <img src="jeton_marche.png" alt="Je marche un peu">
+      </div>
+      <div id="token-surveillance" class="token" draggable="true" data-token="surveillance">
+        <img src="jeton_surveillance.png" alt="Je surveille">
+      </div>
+      <div id="token-reverifier" class="token" draggable="true" data-token="reverifier">
+        <img src="jeton_smartphone.png" alt="Je revérifie le capteur">
+      </div>
+    </div>
+
+    <div id="message">
+      <h2>Je gère ma glycémie avec mon capteur</h2>
+      <p>
+        Choisis une situation de capteur (A à F) et associe-lui une réaction :
+      </p>
+      <ul>
+        <li><strong>Sucre rapide</strong> : quand la glycémie est basse et continue de baisser.</li>
+        <li><strong>Collation féculents</strong> : pour sécuriser avant un effort.</li>
+        <li><strong>Stylo d’insuline</strong> : pour corriger une glycémie très haute (selon les consignes).</li>
+        <li><strong>Je marche un peu</strong> : pour aider à faire redescendre une glycémie modérément haute.</li>
+        <li><strong>Je surveille</strong> : quand la glycémie est dans la cible ou proche, sans urgence.</li>
+        <li><strong>Je revérifie le capteur</strong> : toujours après un traitement d’hypo ou une correction.</li>
+      </ul>
+      <p class="hint">
+        Sur ordinateur : <strong>glisse</strong> un jeton sur une situation.<br/>
+        Sur mobile : <strong>tape</strong> sur un jeton (halo bleu), puis sur une situation.
+      </p>
+    </div>
+  </div>
+
+  <script>
+    const board = document.getElementById('board');
+    const zones = Array.from(document.querySelectorAll('.drop-zone'));
+    const messageBox = document.getElementById('message');
+
+    const tokens = {
+      sucre: document.getElementById('token-sucre'),
+      collation: document.getElementById('token-collation'),
+      insuline: document.getElementById('token-insuline'),
+      marche: document.getElementById('token-marche'),
+      surveillance: document.getElementById('token-surveillance'),
+      reverifier: document.getElementById('token-reverifier')
+    };
+
+    // INTRO / ACTIVITÉ
+    const introScreen = document.getElementById('intro-screen');
+    const startBtn    = document.getElementById('start-btn');
+    const introVideo  = document.getElementById('intro-video');
+
+    // INTRO CAPTEUR
+    const introCapteur   = document.getElementById('intro-capteur');
+    const introStartBtn  = document.getElementById('intro-start-btn');
+
+    // Quand on termine la vidéo : on cache la vidéo, on montre le message d’intro capteur
+    startBtn.addEventListener('click', () => {
+      if (introVideo && !introVideo.paused) {
+        introVideo.pause();
+      }
+      introScreen.style.display = 'none';
+      introCapteur.style.display = 'flex';
+    });
+
+    // Quand on clique sur "Commencer" dans l’intro capteur : on affiche le plateau
+    introStartBtn.addEventListener('click', () => {
+      introCapteur.style.display = 'none';
+    });
+
+    const tokenContainer = document.getElementById('tokens');
+
+    const tokenLocation = {
+      sucre: null,
+      collation: null,
+      insuline: null,
+      marche: null,
+      surveillance: null,
+      reverifier: null
+    };
+
+    function setMessage(level, title, text) {
+      messageBox.classList.remove('msg-good','msg-ok','msg-bad');
+      if (level === 'good') messageBox.classList.add('msg-good');
+      else if (level === 'ok') messageBox.classList.add('msg-ok');
+      else if (level === 'bad') messageBox.classList.add('msg-bad');
+
+      messageBox.innerHTML = `
+        <h2>${title}</h2>
+        <p>${text}</p>
+        <p class="hint">Ces réactions sont des exemples : adapte-les toujours avec ton équipe soignante.</p>
+      `;
+    }
+
+    function showSituationInfo(zone) {
+      const name = zone.dataset.name;
+      const situation = zone.dataset.situation;
+      let text = '';
+
+      switch (situation) {
+        case 'A':
+          text = "Glycémie basse qui continue de baisser. Il y a un risque d’hypo plus sévère.";
+          break;
+        case 'B':
+          text = "Après un repas, la glycémie monte. C’est normal jusqu’à un certain point, mais il faut surveiller.";
+          break;
+        case 'C':
+          text = "La glycémie est dans la zone cible et stable. Tu peux suivre ce qui était prévu.";
+          break;
+        case 'D':
+          text = "La glycémie est très haute et stable. Une correction est souvent nécessaire.";
+          break;
+        case 'E':
+          text = "La glycémie est un peu haute au repos. Une activité douce ou une petite correction peuvent être discutées.";
+          break;
+        case 'F':
+          text = "La glycémie baisse avant un effort. Il existe un risque d’hypo pendant l’activité.";
+          break;
+        default:
+          text = "Situation de capteur.";
+      }
+
+      setMessage('ok', name, text);
+    }
+
+    function checkSituationLogic(zone, tokenType) {
+      const situation = zone.dataset.situation;
+      const name = zone.dataset.name;
+
+      let level = 'ok';
+      let text = "À discuter avec ton soignant.";
+
+      if (!tokenType) {
+        showSituationInfo(zone);
+        return;
+      }
+
+      switch (situation) {
+        case 'A': // Hypo en baisse
+          if (tokenType === 'sucre') {
+            level = 'good';
+            text = "Très bonne réaction : la glycémie est basse et descend. 15 g de sucre rapide (ou selon tes consignes) sont nécessaires.";
+          } else if (tokenType === 'reverifier') {
+            level = 'ok';
+            text = "Revérifier est utile, mais seulement après avoir pris du sucre rapide pour traiter l’hypo.";
+          } else {
+            level = 'bad';
+            text = "Ici, le sucre rapide est la priorité. Insuline ou effort risquent d’aggraver l’hypo.";
+          }
+          break;
+
+        case 'B': // Hyper modérée après repas
+          if (tokenType === 'surveillance') {
+            level = 'good';
+            text = "Surveiller est adapté : laisse le temps à l’insuline du repas d’agir et observe l’évolution.";
+          } else if (tokenType === 'reverifier') {
+            level = 'ok';
+            text = "Tu peux revérifier un peu plus tard pour voir si la glycémie commence à redescendre.";
+          } else if (tokenType === 'insuline') {
+            level = 'bad';
+            text = "Corriger trop tôt après le repas peut provoquer une hypo plus tard. On évite souvent la sur-correction.";
+          } else {
+            level = 'bad';
+            text = "Cette réaction n’est pas prioritaire dans cette situation.";
+          }
+          break;
+
+        case 'C': // Zone cible stable
+          if (tokenType === 'surveillance') {
+            level = 'good';
+            text = "Ta glycémie est dans la cible et stable : ne rien changer et surveiller est la meilleure option.";
+          } else {
+            level = 'bad';
+            text = "Pas besoin d’insuline supplémentaire ni de sucre si la glycémie est dans la cible.";
+          }
+          break;
+
+        case 'D': // Hyper très haute
+          if (tokenType === 'insuline') {
+            level = 'good';
+            text = "Une correction d’insuline (selon ton plan) est souvent nécessaire quand la glycémie est très haute.";
+          } else if (tokenType === 'reverifier') {
+            level = 'ok';
+            text = "Revérifier permet de suivre l’effet de la correction, mais il faut d’abord traiter l’hyperglycémie.";
+          } else if (tokenType === 'marche') {
+            level = 'ok';
+            text = "Bouger peut aider, mais en cas de très forte hyperglycémie, la priorité reste souvent la correction d’insuline.";
+          } else {
+            level = 'bad';
+            text = "Sucre rapide ou collation ne sont pas adaptés ici : la glycémie est déjà très haute.";
+          }
+          break;
+
+        case 'E': // Hyper modérée au repos
+          if (tokenType === 'marche') {
+            level = 'good';
+            text = "Une marche douce de 10–15 minutes peut aider à faire redescendre une glycémie un peu haute, si ton soignant te l’a conseillé.";
+          } else if (tokenType === 'surveillance') {
+            level = 'ok';
+            text = "Tu peux simplement surveiller et voir comment évolue la glycémie.";
+          } else if (tokenType === 'insuline') {
+            level = 'ok';
+            text = "Une petite correction peut se discuter selon ton plan d’adaptation d’insuline.";
+          } else {
+            level = 'bad';
+            text = "Sucre ou collation ne sont pas nécessaires si la glycémie est déjà trop haute.";
+          }
+          break;
+
+        case 'F': // Baisse avant sport
+          if (tokenType === 'collation') {
+            level = 'good';
+            text = "Bonne réaction : une collation (féculents) aide à prévenir l’hypo pendant l’effort.";
+          } else if (tokenType === 'sucre') {
+            level = 'ok';
+            text = "Du sucre rapide peut aider si la glycémie est déjà basse, mais il est souvent utile de compléter par une collation.";
+          } else if (tokenType === 'marche') {
+            level = 'bad';
+            text = "Commencer l’effort alors que la glycémie baisse augmente le risque d’hypo. Il vaut mieux manger avant.";
+          } else {
+            level = 'bad';
+            text = "Ici, l’objectif est surtout de prévenir l’hypo pendant l’activité en prenant quelque chose à manger.";
+          }
+          break;
+
+        default:
+          level = 'ok';
+          text = "Demande à ton soignant quelle réaction est la plus adaptée dans cette situation.";
+      }
+
+      setMessage(level, name, text);
+    }
+
+    function dropTokenOnZone(tokenType, token, zone) {
+      const boardRect = board.getBoundingClientRect();
+
+      if (token.parentElement !== board) {
+        board.appendChild(token);
+      }
+
+      const tx = zone.dataset.targetx;
+      const ty = zone.dataset.targety;
+      let x, y;
+
+      if (tx !== undefined && ty !== undefined) {
+        const pctX = parseFloat(tx) / 100;
+        const pctY = parseFloat(ty) / 100;
+        x = boardRect.width * pctX;
+        y = boardRect.height * pctY;
+      } else {
+        const zoneRect = zone.getBoundingClientRect();
+        x = zoneRect.left - boardRect.left + zoneRect.width / 2;
+        y = zoneRect.top - boardRect.top + zoneRect.height / 2;
+      }
+
+      token.classList.add('on-board');
+      token.style.position = 'absolute';
+      token.style.left = (x - token.offsetWidth / 2) + 'px';
+      token.style.top  = (y - token.offsetHeight / 2) + 'px';
+
+      tokenLocation[tokenType] = zone.id;
+      checkSituationLogic(zone, tokenType);
+    }
+
+    function resetTokenToSidePanel(tokenType, token) {
+      token.classList.remove('on-board');
+      token.style.left = '';
+      token.style.top  = '';
+      token.style.position = '';
+      tokenContainer.appendChild(token);
+      tokenLocation[tokenType] = null;
+    }
+
+    // --- DRAG & DROP SOURIS ---
+
+    Object.values(tokens).forEach(token => {
+      token.addEventListener('dragstart', (e) => {
+        token.classList.add('dragging');
+        e.dataTransfer.setData('text/plain', token.dataset.token);
+      });
+      token.addEventListener('dragend', () => {
+        token.classList.remove('dragging');
+      });
+    });
+
+    zones.forEach(zone => {
+      zone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        zone.classList.add('highlight');
+      });
+
+      zone.addEventListener('dragleave', () => {
+        zone.classList.remove('highlight');
+      });
+
+      zone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        zone.classList.remove('highlight');
+
+        const tokenType = e.dataTransfer.getData('text/plain');
+        const token = tokens[tokenType];
+        if (!token) return;
+
+        dropTokenOnZone(tokenType, token, zone);
+      });
+    });
+
+    document.getElementById('side-panel').addEventListener('dragover', (e) => {
+      e.preventDefault();
+    });
+
+    document.getElementById('side-panel').addEventListener('drop', (e) => {
+      e.preventDefault();
+      const tokenType = e.dataTransfer.getData('text/plain');
+      const token = tokens[tokenType];
+      if (!token) return;
+      resetTokenToSidePanel(tokenType, token);
+    });
+
+    // --- MODE TAP / CLIC ---
+
+    let selectedToken = null;
+
+    function clearTokenSelection() {
+      Object.values(tokens).forEach(t => t.classList.remove('selected'));
+      selectedToken = null;
+    }
+
+    function selectToken(token) {
+      clearTokenSelection();
+      token.classList.add('selected');
+      selectedToken = token;
+    }
+
+    Object.values(tokens).forEach(token => {
+      token.addEventListener('click', (e) => {
+        if (selectedToken === token) {
+          clearTokenSelection();
+        } else {
+          selectToken(token);
+        }
+        e.stopPropagation();
+      });
+    });
+
+    zones.forEach(zone => {
+      zone.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!selectedToken) {
+          showSituationInfo(zone);
+        } else {
+          const tokenType = selectedToken.dataset.token;
+          dropTokenOnZone(tokenType, selectedToken, zone);
+          clearTokenSelection();
+        }
+      });
+    });
+
+    document.getElementById('side-panel').addEventListener('click', (e) => {
+      const clickedToken = e.target.closest('.token');
+      if (clickedToken) return;
+      if (selectedToken) {
+        const tokenType = selectedToken.dataset.token;
+        resetTokenToSidePanel(tokenType, selectedToken);
+        clearTokenSelection();
+      }
+    });
+  </script>
+</body>
+</html>
